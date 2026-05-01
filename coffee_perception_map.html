@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HK Starbucks Perception Map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; height: 100vh; display: flex; flex-direction: column; background: #1a1a2e; }
+
+  header {
+    background: linear-gradient(135deg, #0f3460, #16213e);
+    color: white;
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.5);
+    z-index: 1000;
+    flex-shrink: 0;
+  }
+  header .title-block h1 { font-size: 1.1rem; letter-spacing: 0.5px; }
+  header .title-block p { font-size: 0.75rem; opacity: 0.65; margin-top: 2px; }
+  header .stats-block {
+    display: flex; gap: 20px; font-size: 0.78rem; opacity: 0.85;
+  }
+  header .stat-item { text-align: center; }
+  header .stat-item .val { font-size: 1rem; font-weight: 700; color: #64cfff; }
+
+  .main-container { display: flex; flex: 1; overflow: hidden; }
+
+  /* ── Sidebar ── */
+  #sidebar {
+    width: 270px;
+    background: #0d1b2a;
+    color: #cdd9e5;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid #1e3a5f;
+    flex-shrink: 0;
+  }
+  .sidebar-header {
+    padding: 10px 14px;
+    background: #0f3460;
+    border-bottom: 1px solid #1e3a5f;
+    font-size: 0.82rem;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    color: #adc8e6;
+  }
+  .sidebar-header span { color: #64cfff; font-weight: 700; }
+  #store-list { overflow-y: auto; flex: 1; }
+  #store-list::-webkit-scrollbar { width: 4px; }
+  #store-list::-webkit-scrollbar-track { background: #0d1b2a; }
+  #store-list::-webkit-scrollbar-thumb { background: #1e3a5f; border-radius: 2px; }
+
+  .store-item {
+    padding: 9px 12px;
+    border-bottom: 1px solid #1a2e44;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    transition: background 0.15s;
+  }
+  .store-item:hover { background: #122640; }
+  .store-item.active { background: #0f3460; border-left: 3px solid #64cfff; }
+
+  .rank-badge {
+    min-width: 26px; height: 26px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.68rem; font-weight: 800; color: white;
+    flex-shrink: 0;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+  }
+  .store-info { flex: 1; min-width: 0; }
+  .store-name {
+    font-size: 0.78rem; font-weight: 600; color: #dce8f3;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .store-scores { font-size: 0.7rem; color: #7a9bb8; margin-top: 3px; display: flex; gap: 8px; align-items: center; }
+  .score-ep { font-weight: 700; }
+  .ep-mini-bar { flex: 1; height: 4px; background: #1a2e44; border-radius: 2px; overflow: hidden; }
+  .ep-mini-fill { height: 100%; border-radius: 2px; }
+
+  /* ── Map ── */
+  #map { flex: 1; }
+
+  /* ── Popup ── */
+  .popup-wrap { min-width: 230px; font-family: 'Segoe UI', sans-serif; }
+  .popup-rank-badge {
+    display: inline-block;
+    padding: 2px 9px; border-radius: 12px;
+    font-size: 0.72rem; font-weight: 700; color: white;
+    margin-bottom: 5px;
+  }
+  .popup-title { font-size: 0.98rem; font-weight: 700; color: #0f3460; line-height: 1.3; margin-bottom: 4px; }
+  .popup-addr { font-size: 0.73rem; color: #777; margin-bottom: 9px; line-height: 1.4; }
+  .popup-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 5px 0; border-bottom: 1px solid #f0f0f0; font-size: 0.8rem;
+  }
+  .popup-row:last-child { border-bottom: none; }
+  .popup-label { color: #555; }
+  .popup-val { font-weight: 600; }
+  .star-color { color: #f59e0b; }
+  .ep-bar-wrap { background: #eee; border-radius: 3px; height: 7px; margin-top: 7px; overflow: hidden; }
+  .ep-bar-fill { height: 100%; border-radius: 3px; }
+  .ep-bar-label { font-size: 0.7rem; color: #888; margin-top: 3px; display: flex; justify-content: space-between; }
+
+  /* ── Legend ── */
+  .map-legend {
+    background: rgba(13,27,42,0.92);
+    color: #cdd9e5;
+    padding: 12px 14px;
+    border-radius: 8px;
+    border: 1px solid #1e3a5f;
+    min-width: 190px;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 2px 10px rgba(0,0,0,0.4);
+  }
+  .map-legend h4 { font-size: 0.8rem; color: #64cfff; margin-bottom: 8px; letter-spacing: 0.3px; }
+  .legend-grad {
+    height: 12px; border-radius: 4px;
+    background: linear-gradient(to right, #e74c3c, #f39c12, #2ecc71);
+    margin: 4px 0;
+  }
+  .legend-ticks { display: flex; justify-content: space-between; font-size: 0.68rem; color: #7a9bb8; }
+  .legend-size { margin-top: 10px; display: flex; align-items: center; gap: 8px; font-size: 0.72rem; color: #7a9bb8; }
+  .legend-circles { display: flex; align-items: flex-end; gap: 4px; }
+  .legend-circles span {
+    border-radius: 50%; background: rgba(100,207,255,0.4); border: 1px solid #64cfff;
+    display: inline-block;
+  }
+
+  /* ── Tooltip ── */
+  .leaflet-tooltip {
+    background: rgba(13,27,42,0.9) !important;
+    color: #cdd9e5 !important;
+    border: 1px solid #1e3a5f !important;
+    font-size: 0.78rem !important;
+    padding: 4px 8px !important;
+    border-radius: 5px !important;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.3) !important;
+  }
+  .leaflet-tooltip::before { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-block">
+    <h1>☕ HK Starbucks Perception Map</h1>
+    <p>HK Starbucks Perception Score &amp; Google Rating · Interactive Map</p>
+  </div>
+  <div class="stats-block">
+    <div class="stat-item"><div class="val">67</div><div>Stores</div></div>
+    <div class="stat-item"><div class="val" id="stat-avg-ep">—</div><div>Avg EP</div></div>
+    <div class="stat-item"><div class="val" id="stat-avg-rt">—</div><div>Avg Rating</div></div>
+    <div class="stat-item"><div class="val" id="stat-total-rv">—</div><div>Total Reviews</div></div>
+  </div>
+</header>
+
+<div class="main-container">
+  <div id="sidebar">
+    <div class="sidebar-header">📊 Store Rankings &nbsp;<span>Sorted by EP Perception Score</span></div>
+    <div id="store-list"></div>
+  </div>
+  <div id="map"></div>
+</div>
+
+<script>
+/* ========== DATA ========== */
+const stores = [
+  {rank:1, name:"Starbucks (Stanley Plaza)", lat:22.2191028, lng:114.2096041, vicinity:"Shop G01, G/F, Stanley Plaza, 23 Carmel Rd, Stanley", rating:4.0, totalRatings:122, epj:0.16486257949322},
+  {rank:2, name:"Starbucks (Aberdeen Centre)", lat:22.2485899, lng:114.154628, vicinity:"Aberdeen", rating:3.7, totalRatings:283, epj:0.15839441853209063},
+  {rank:3, name:"Solo", lat:22.2550634, lng:113.8634136, vicinity:"Tai O, Kat Hing St, 86-88號地下", rating:4.2, totalRatings:410, epj:0.15790139494564692},
+  {rank:4, name:"STARBUCKS East Asia Mansion Shop", lat:22.2778014, lng:114.1699419, vicinity:"Wan Chai, Hennessy Rd, 23-29號, East Asia Mansion", rating:4.2, totalRatings:343, epj:0.15605510374166873},
+  {rank:5, name:"Starbucks", lat:22.3275852, lng:114.1877505, vicinity:"366號 Prince Edward Rd W, Kowloon City", rating:4.0, totalRatings:241, epj:0.15507375211274535},
+  {rank:6, name:"STARBUCKS Cheung Sha Wan Plaza Shop", lat:22.3369891, lng:114.147964, vicinity:"G09B2 及 G09B4, 833 Cheung Sha Wan Rd, Cheung Sha Wan", rating:3.9, totalRatings:388, epj:0.15211260311247357},
+  {rank:7, name:"Starbucks (Ocean Centre, Harbour City)", lat:22.2962049, lng:114.1687226, vicinity:"Tsim Sha Tsui, Shop 405-406, 4th Floor, Ocean Centre, Harbour City", rating:3.8, totalRatings:161, epj:0.15206589536208104},
+  {rank:8, name:"Starbucks (APM)", lat:22.3125899, lng:114.2250258, vicinity:"Kwun Tong Rd, 418號創紀之城第五期 APM 2 層15 號", rating:3.7, totalRatings:802, epj:0.15149579536257046},
+  {rank:9, name:"Starbucks (Kennedy Town)", lat:22.2825974, lng:114.1287074, vicinity:"地下3號舖, Imperial Kennedy, 76號 Belcher's St, Kennedy Town", rating:3.7, totalRatings:231, epj:0.15096960456296304},
+  {rank:10, name:"Starbucks (Lung Cheung Rd)", lat:22.3413564, lng:114.1949392, vicinity:"Chuk Un, Lung Cheung Rd, Shop G3B", rating:3.8, totalRatings:199, epj:0.15077790602109434},
+  {rank:11, name:"Cupping Room (Tung Chung)", lat:22.2896486, lng:113.9405428, vicinity:"Shop 263, 2/F, Citygate Outlets, 20 Tat Tung Road, Tung Chung", rating:4.0, totalRatings:188, epj:0.1434684049976245},
+  {rank:12, name:"Starbucks (Hong Kong Disneyland)", lat:22.3129764, lng:114.04304, vicinity:"Hong Kong Disneyland Resort", rating:3.7, totalRatings:113, epj:0.13853825775229014},
+  {rank:13, name:"Blue Bottle Coffee (Citygate)", lat:22.2903606, lng:113.9419971, vicinity:"Unit 243, 2/F, Citygate, 18, 20 Tat Tung Rd, Tung Chung", rating:3.9, totalRatings:85, epj:0.1374304259949213},
+  {rank:14, name:"STARBUCKS Mirror Tower Shop", lat:22.2973779, lng:114.176442, vicinity:"Shop G8, 61 Mody Rd, Tsim Sha Tsui East", rating:3.9, totalRatings:270, epj:0.13504668272943468},
+  {rank:15, name:"Starbucks (iSQUARE, Nathan Rd)", lat:22.2967581, lng:114.1721685, vicinity:"LB02, iSQUARE International Plaza, 63 Nathan Rd, Tsim Sha Tsui", rating:3.9, totalRatings:769, epj:0.13130166833186932},
+  {rank:16, name:"Starbucks (Mikiki, San Po Kong)", lat:22.3338417, lng:114.1969595, vicinity:"Shop G01, G/F, Mikiki, 638 Prince Edward Rd E, San Po Kong", rating:3.8, totalRatings:260, epj:0.12760845003484322},
+  {rank:17, name:"Starbucks (South Horizons)", lat:22.2438524, lng:114.1463329, vicinity:"海怡廣場西翼地下G49D號舖 Ap Lei Chau", rating:4.0, totalRatings:184, epj:0.1262694401686536},
+  {rank:18, name:"Starbucks (Queen's Road Central)", lat:22.2826268, lng:114.1562587, vicinity:"Shop on 1/F, 39 Queen's Road Central, Central", rating:4.0, totalRatings:446, epj:0.12458518631844626},
+  {rank:19, name:"Starbucks (24 Salisbury Rd, TST)", lat:22.2954809, lng:114.1762982, vicinity:"24 Salisbury Rd, Tsim Sha Tsui", rating:4.2, totalRatings:674, epj:0.12322475394406876},
+  {rank:20, name:"Starbucks (Mong Kok)", lat:22.3151046, lng:114.1711528, vicinity:"Mong Kok, Dundas St, 56號號舖家樂坊地庫B01", rating:3.9, totalRatings:1136, epj:0.12239645335547501},
+  {rank:21, name:"Starbucks (Caine Road, Mid-Levels)", lat:22.2808863, lng:114.1526716, vicinity:"51 Caine Rd, Mid-Levels", rating:4.0, totalRatings:269, epj:0.12014590748263623},
+  {rank:22, name:"Starbucks (Lippo Sun Plaza, TST)", lat:22.2968282, lng:114.1697566, vicinity:"Shop B06A, Lippo Sun Plaza, 28 Canton Rd, Tsim Sha Tsui", rating:3.9, totalRatings:56, epj:0.11926152739190614},
+  {rank:23, name:"Starbucks (Plaza Hollywood)", lat:22.3407146, lng:114.2023868, vicinity:"Shop 298, 2/F, Plaza Hollywood, 3 Lung Poon St, Diamond Hill", rating:3.6, totalRatings:3516, epj:0.11827191645662512},
+  {rank:24, name:"Starbucks (Kwun Tong)", lat:22.3108932, lng:114.2262793, vicinity:"7 Shing Yip St, Kwun Tong", rating:3.8, totalRatings:142, epj:0.11811648188146055},
+  {rank:25, name:"Starbucks (Tsuen Wan)", lat:22.3731082, lng:114.1197019, vicinity:"Luk Yeung Sun Chuen Block K, 22 Wai Tsuen Rd, Tsuen Wan", rating:3.7, totalRatings:213, epj:0.11671125880154415},
+  {rank:26, name:"STARBUCKS Tung Chung Century Link Shop", lat:22.2948832, lng:113.9494386, vicinity:"Tung Chung, Ying Hong St, 6號東環商場", rating:4.0, totalRatings:237, epj:0.11665395069114626},
+  {rank:27, name:"Starbucks (AIRSIDE, Kai Tak)", lat:22.3312151, lng:114.198238, vicinity:"Shop B130, B1/F, 2 Concorde Rd, Kai Tak", rating:4.2, totalRatings:83, epj:0.11444241928914783},
+  {rank:28, name:"Starbucks (POPCORN)", lat:22.3077826, lng:114.2597952, vicinity:"POPCORN, 1/F, F45舖", rating:3.8, totalRatings:372, epj:0.11321426674945392},
+  {rank:29, name:"Starbucks (Sai Yee St, MK)", lat:22.3244312, lng:114.1732183, vicinity:"152 Sai Yee St, Kadoorie Hill", rating:3.8, totalRatings:246, epj:0.11044581661514223},
+  {rank:30, name:"STARBUCKS Ngong Ping Shop", lat:22.2565148, lng:113.9025909, vicinity:"大嶼山昂坪市集10號舖", rating:4.1, totalRatings:151, epj:0.10722584024053439},
+  {rank:31, name:"STARBUCKS Liberté Shop", lat:22.335142, lng:114.1484096, vicinity:"833號 Lai Chi Kok Rd, Cheung Sha Wan", rating:3.8, totalRatings:184, epj:0.1068181662463302},
+  {rank:32, name:"Starbucks - Cyberport L4", lat:22.2613602, lng:114.1306855, vicinity:"4/F, Cyberport 3, 100 Cyberport Rd, Telegraph Bay", rating:4.0, totalRatings:109, epj:0.10483103245106376},
+  {rank:33, name:"STARBUCKS Mira Place 1 Shop", lat:22.3009979, lng:114.1722804, vicinity:"132號 Nathan Rd, Tsim Sha Tsui", rating:3.9, totalRatings:461, epj:0.10459942487876094},
+  {rank:34, name:"Starbucks (MegaBox)", lat:22.3198699, lng:114.2085334, vicinity:"6/F Megabox, 38 Wang Chiu Rd, Kowloon Bay", rating:3.6, totalRatings:180, epj:0.10407107791318168},
+  {rank:35, name:"STARBUCKS Kwong Fat Hong Building Shop", lat:22.2859689, lng:114.1531267, vicinity:"1 Rumsey St, Sheung Wan", rating:3.6, totalRatings:287, epj:0.10009932549016988},
+  {rank:36, name:"Starbucks (Chai Wan)", lat:22.2638915, lng:114.2371762, vicinity:"233 Chai Wan Rd, Chai Wan", rating:3.7, totalRatings:173, epj:0.09967162544572863},
+  {rank:37, name:"Starbucks (One Kowloon)", lat:22.3206397, lng:114.2100814, vicinity:"1 Wang Yuen St, Kowloon Bay", rating:3.7, totalRatings:249, epj:0.09963921377516939},
+  {rank:38, name:"Starbucks (Tai Pa St, Tsuen Wan)", lat:22.3706901, lng:114.111326, vicinity:"Open Cafe A, 4-30 Tai Pa St, Tsuen Wan", rating:3.5, totalRatings:176, epj:0.0988005301830654},
+  {rank:39, name:"Starbucks (Austin Rd, TST)", lat:22.3031681, lng:114.1723191, vicinity:"102 Austin Rd, Tsim Sha Tsui", rating:3.9, totalRatings:705, epj:0.09703776131140497},
+  {rank:40, name:"% Arabica (HK International Airport)", lat:22.3151136, lng:113.9330717, vicinity:"Chek Lap Kok, Terminal 1, 6/F", rating:3.8, totalRatings:283, epj:0.09367842836165069},
+  {rank:41, name:"Starbucks (The Peak Galleria)", lat:22.2706014, lng:114.1496652, vicinity:"The Peak, Peak Rd, 118號, The Peak Galleria", rating:3.2, totalRatings:117, epj:0.08509038118372848},
+  {rank:42, name:"Starbucks (Festival Walk)", lat:22.337704, lng:114.1739491, vicinity:"Kowloon Tong, Tat Chee Ave, 80號又一城", rating:3.7, totalRatings:222, epj:0.08422791035083996},
+  {rank:43, name:"STARBUCKS Pioneer Centre Shop", lat:22.3222329, lng:114.1692564, vicinity:"750 Nathan Rd, Prince Edward", rating:3.7, totalRatings:426, epj:0.08292188519997737},
+  {rank:44, name:"Starbucks (Shek Tong Tsui)", lat:22.2873098, lng:114.1385283, vicinity:"1 On Ning Ln, Shek Tong Tsui", rating:3.8, totalRatings:178, epj:0.08193569244289306},
+  {rank:45, name:"Starbucks (Millennium City 1)", lat:22.3138708, lng:114.2212228, vicinity:"388 Kwun Tong Rd, Kwun Tong", rating:3.5, totalRatings:1263, epj:0.08065946915537293},
+  {rank:46, name:"Starbucks (One Island South)", lat:22.2487614, lng:114.1692703, vicinity:"2 Heung Yip Rd", rating:3.9, totalRatings:166, epj:0.07953729522417471},
+  {rank:47, name:"Starbucks (HKG Airport Station)", lat:22.3172738, lng:113.933747, vicinity:"HKG Airport Station, Cheong Tat Rd, Chek Lap Kok", rating:3.9, totalRatings:71, epj:0.07925167563156257},
+  {rank:48, name:"Starbucks (Gloucester Rd, Wan Chai)", lat:22.2789895, lng:114.1725914, vicinity:"地下1號舖 Fortis Tower 77-79號, Gloucester Rd, Wan Chai", rating:4.0, totalRatings:528, epj:0.079116269977117},
+  {rank:49, name:"Starbucks (HKUST)", lat:22.3378005, lng:114.2634547, vicinity:"Hong Kong University of Science and Technology (HKUST), Clear Water Bay", rating:4.0, totalRatings:168, epj:0.07876900268898228},
+  {rank:50, name:"STARBUCKS K11 Shop", lat:22.2973882, lng:114.1730399, vicinity:"G31號 Hanoi Rd, Tsim Sha Tsui", rating:3.9, totalRatings:510, epj:0.07632442709906957},
+  {rank:51, name:"Starbucks (The Gateway Tower 2)", lat:22.299188, lng:114.168278, vicinity:"Harbour City, Level 2, Gateway Arcade, Canton Rd, Tsim Sha Tsui", rating:3.7, totalRatings:106, epj:0.0724582491839947},
+  {rank:52, name:"STARBUCKS Jardine House Lobby Shop", lat:22.2831586, lng:114.1590378, vicinity:"Connaught Pl, Central", rating:3.9, totalRatings:500, epj:0.07182526200921185},
+  {rank:53, name:"STARBUCKS RESERVE™ Citygate Outlets Store", lat:22.2909599, lng:113.9427847, vicinity:"20 Tat Tung Rd, Tung Chung", rating:3.8, totalRatings:100, epj:0.07113013040436532},
+  {rank:54, name:"STARBUCKS Elements 2F Shop", lat:22.3045949, lng:114.1620254, vicinity:"Level 2, 1 Austin Rd W, West Kowloon", rating:3.9, totalRatings:750, epj:0.0700686876873918},
+  {rank:55, name:"Starbucks (Tsing Yi)", lat:22.3589205, lng:114.1079527, vicinity:"Shop 166, 1/F, 33 Tsing King Rd, Tsing Yi", rating:3.8, totalRatings:377, epj:0.06882071479696185},
+  {rank:56, name:"Starbucks (Jordan)", lat:22.3060872, lng:114.1725578, vicinity:"3 Jordan Road, G/F Shop A & B, Jordan", rating:3.8, totalRatings:466, epj:0.06842758547898875},
+  {rank:57, name:"STARBUCKS Midland Centre Shop", lat:22.2853031, lng:114.1499298, vicinity:"G61-G62, Midland Centre, 328 Queen's Road Central", rating:3.7, totalRatings:228, epj:0.06836511040293403},
+  {rank:58, name:"Starbucks (One Bay East)", lat:22.31604, lng:114.2145309, vicinity:"Citi Tower, 83 Hoi Bun Rd", rating:3.7, totalRatings:70, epj:0.06621806472196913},
+  {rank:59, name:"Starbucks (HKU, Pok Fu Lam)", lat:22.2831435, lng:114.1358022, vicinity:"Pok Fu Lam, University Dr, 地下 2 號", rating:3.8, totalRatings:124, epj:0.06074025500031494},
+  {rank:60, name:"Starbucks (Telford Plaza)", lat:22.3226407, lng:114.2135983, vicinity:"Shop G1A, 1/F, Phase 1, Telford Garden, Kowloon Bay", rating:3.7, totalRatings:249, epj:0.06036432057139316},
+  {rank:61, name:"STARBUCKS ibis Hong Kong Central & Sheung Wan", lat:22.2877088, lng:114.1475516, vicinity:"Hotel IBIS, 18-24 Des Voeux Rd W, Sheung Wan", rating:3.7, totalRatings:272, epj:0.05867929002705096},
+  {rank:62, name:"Starbucks (Sai Wan)", lat:22.2841965, lng:114.1423083, vicinity:"6C Babington Path, Sai Wan", rating:3.7, totalRatings:180, epj:0.05736328840049594},
+  {rank:63, name:"Starbucks (Tsuen Wan, Panda Place)", lat:22.3687512, lng:114.1207858, vicinity:"Shop G9, G/F, Panda Place, 3 Tsuen Wah St, Tsuen Wan", rating:3.6, totalRatings:88, epj:0.03257324991218149},
+  {rank:64, name:"STARBUCKS Shun Tak Centre Shop", lat:22.2877516, lng:114.1524929, vicinity:"Shun Tak Centre, 168-200 Connaught Rd Central, Sheung Wan", rating:3.8, totalRatings:211, epj:0.02643851645479542},
+  {rank:65, name:"Starbucks (East Point City)", lat:22.3169271, lng:114.2649225, vicinity:"Shop 106, 8 Chung Wa Rd, Tseung Kwan O", rating:3.6, totalRatings:167, epj:-0.039645469650197995},
+  {rank:66, name:"Starbucks (Mong Kok, Hoi Ting Rd)", lat:22.3176063, lng:114.1630407, vicinity:"Shop UG37, Hoi Ting Rd, Mong Kok", rating:3.8, totalRatings:295, epj:-0.050502552716827534},
+  {rank:67, name:"Starbucks (Baptist University Rd)", lat:22.336166, lng:114.1828666, vicinity:"9 Baptist University Rd, Kowloon Tsai", rating:3.8, totalRatings:113, epj:-0.10074231205918394}
+];
+
+/* ========== STATS ========== */
+const minEPJ = Math.min(...stores.map(s => s.epj));
+const maxEPJ = Math.max(...stores.map(s => s.epj));
+const avgEPJ = stores.reduce((a,s) => a + s.epj, 0) / stores.length;
+const avgRating = stores.reduce((a,s) => a + s.rating, 0) / stores.length;
+const totalReviews = stores.reduce((a,s) => a + s.totalRatings, 0);
+
+document.getElementById('stat-avg-ep').textContent = avgEPJ.toFixed(3);
+document.getElementById('stat-avg-rt').textContent = avgRating.toFixed(2) + '★';
+document.getElementById('stat-total-rv').textContent = (totalReviews / 1000).toFixed(1) + 'k';
+
+/* ========== COLOR ========== */
+function epjToColor(epj) {
+  const t = (epj - minEPJ) / (maxEPJ - minEPJ); // 0~1
+  let r, g, b;
+  if (t < 0.5) {
+    // red → orange/yellow
+    r = 231; g = Math.round(76 + t * 2 * (193 - 76)); b = 60;
+  } else {
+    // yellow → green
+    r = Math.round(241 + (t - 0.5) * 2 * (46 - 241));
+    g = Math.round(196 + (t - 0.5) * 2 * (204 - 196));
+    b = 60;
+  }
+  return `rgb(${r},${g},${b})`;
+}
+
+function epjToHex(epj) {
+  const t = (epj - minEPJ) / (maxEPJ - minEPJ);
+  let r, g, b;
+  if (t < 0.5) {
+    r = 231; g = Math.round(76 + t * 2 * (193 - 76)); b = 60;
+  } else {
+    r = Math.round(241 + (t - 0.5) * 2 * (46 - 241));
+    g = Math.round(196 + (t - 0.5) * 2 * (204 - 196));
+    b = 60;
+  }
+  return `#${r.toString(16).padStart(2,'0')}${g.toString(16).padStart(2,'0')}${b.toString(16).padStart(2,'0')}`;
+}
+
+function getRadius(n) {
+  return 5 + Math.log10(Math.max(n, 1)) * 4;
+}
+
+/* ========== MAP ========== */
+const map = L.map('map', { center: [22.32, 114.16], zoom: 11 });
+
+// Google Maps road tiles (standard map, no satellite)
+L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+  subdomains: '0123',
+  attribution: 'Map data &copy; <a href="https://maps.google.com" target="_blank">Google Maps</a>',
+  maxZoom: 20,
+  minZoom: 3
+}).addTo(map);
+
+/* ========== MARKERS ========== */
+const markerMap = {};
+
+stores.forEach(store => {
+  const color = epjToColor(store.epj);
+  const hexColor = epjToHex(store.epj);
+  const radius = getRadius(store.totalRatings);
+  const normEP = (store.epj - minEPJ) / (maxEPJ - minEPJ);
+
+  const marker = L.circleMarker([store.lat, store.lng], {
+    radius: radius,
+    fillColor: color,
+    color: 'rgba(255,255,255,0.9)',
+    weight: 1.5,
+    opacity: 1,
+    fillOpacity: 0.88
+  });
+
+  const popup = `
+    <div class="popup-wrap">
+      <div class="popup-rank-badge" style="background:${hexColor};">#${store.rank}</div>
+      <div class="popup-title">${store.name}</div>
+      <div class="popup-addr">${store.vicinity}</div>
+      <div class="popup-row">
+        <span class="popup-label">⭐ Google Rating</span>
+        <span class="popup-val star-color">${store.rating} <small style="color:#aaa;font-weight:400;">/ 5.0</small></span>
+      </div>
+      <div class="popup-row">
+        <span class="popup-label">👥 User Reviews</span>
+        <span class="popup-val">${store.totalRatings.toLocaleString()}</span>
+      </div>
+      <div class="popup-row">
+        <span class="popup-label">📊 EP Perception Score</span>
+        <span class="popup-val" style="color:${hexColor}">${store.epj.toFixed(5)}</span>
+      </div>
+      <div style="margin-top:8px;">
+        <div style="font-size:0.7rem;color:#888;margin-bottom:3px;">EP Score (normalized rank position)</div>
+        <div class="ep-bar-wrap">
+          <div class="ep-bar-fill" style="width:${(normEP*100).toFixed(1)}%;background:${color}"></div>
+        </div>
+        <div class="ep-bar-label">
+          <span>Low (${minEPJ.toFixed(3)})</span>
+          <span>${(normEP*100).toFixed(0)}%</span>
+          <span>High (${maxEPJ.toFixed(3)})</span>
+        </div>
+      </div>
+    </div>`;
+
+  marker.bindPopup(popup, { maxWidth: 280, className: '' });
+  marker.bindTooltip(`<b>#${store.rank}</b> ${store.name}<br>EP: ${store.epj.toFixed(4)} &nbsp;★ ${store.rating}`, { sticky: false });
+
+  marker.addTo(map);
+  markerMap[store.rank] = marker;
+});
+
+/* ========== SIDEBAR ========== */
+const listEl = document.getElementById('store-list');
+stores.forEach(store => {
+  const color = epjToColor(store.epj);
+  const hexColor = epjToHex(store.epj);
+  const normEP = (store.epj - minEPJ) / (maxEPJ - minEPJ);
+
+  const item = document.createElement('div');
+  item.className = 'store-item';
+  item.id = `si-${store.rank}`;
+  item.innerHTML = `
+    <div class="rank-badge" style="background:${color};">${store.rank}</div>
+    <div class="store-info">
+      <div class="store-name">${store.name}</div>
+      <div class="store-scores">
+        <span class="score-ep" style="color:${hexColor}">EP ${store.epj.toFixed(3)}</span>
+        <span style="color:#f59e0b">★ ${store.rating}</span>
+        <div class="ep-mini-bar">
+          <div class="ep-mini-fill" style="width:${(normEP*100).toFixed(1)}%;background:${color};"></div>
+        </div>
+      </div>
+    </div>`;
+
+  item.addEventListener('click', () => {
+    map.setView([store.lat, store.lng], 15, { animate: true });
+    setTimeout(() => markerMap[store.rank].openPopup(), 400);
+    document.querySelectorAll('.store-item').forEach(el => el.classList.remove('active'));
+    item.classList.add('active');
+  });
+  listEl.appendChild(item);
+});
+
+/* ========== LEGEND ========== */
+const legend = L.control({ position: 'bottomleft' });
+legend.onAdd = function () {
+  const div = L.DomUtil.create('div', 'map-legend');
+  div.innerHTML = `
+    <h4>📊 EP Perception Score</h4>
+    <div class="legend-grad"></div>
+    <div class="legend-ticks">
+      <span>${minEPJ.toFixed(3)}<br><small>Low</small></span>
+      <span style="text-align:center">0<br><small>—</small></span>
+      <span style="text-align:right">${maxEPJ.toFixed(3)}<br><small>High</small></span>
+    </div>
+    <div class="legend-size" style="margin-top:10px;border-top:1px solid #1e3a5f;padding-top:8px;">
+      <div>
+        <div style="color:#64cfff;font-size:0.75rem;margin-bottom:4px;">● Circle Size = Review Count</div>
+        <div class="legend-circles">
+          <span style="width:10px;height:10px;"></span>
+          <span style="width:14px;height:14px;"></span>
+          <span style="width:18px;height:18px;"></span>
+          <span style="font-size:0.68rem;color:#7a9bb8;line-height:18px;margin-left:3px;">Few → Many</span>
+        </div>
+      </div>
+    </div>`;
+  return div;
+};
+legend.addTo(map);
+
+/* ========== Click map to deselect ========== */
+map.on('click', function (e) {
+  if (!e.originalEvent.target.closest) return;
+  document.querySelectorAll('.store-item').forEach(el => el.classList.remove('active'));
+});
+</script>
+</body>
+</html>
